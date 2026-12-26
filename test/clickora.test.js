@@ -1,0 +1,94 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { toPixels, downscaleSize } = require('../src/core/coords');
+const { isRiskyText, needsApproval, approve } = require('../src/core/safety');
+const { parseLocal } = require('../src/core/parser');
+const { parseStep, buildPrompt } = require('../src/core/prompt');
+const { askVision } = require('../src/core/providers');
+const { runInstruction } = require('../src/core/agent');
+
+test('coords: 0-1000 grid maps to pixels and clamps', () => {
+  assert.deepEqual(toPixels({ x: 500, y: 500 }, { width: 1920, height: 1080 }), { x: 960, y: 540 });
+  assert.deepEqual(toPixels({ x: 5000, y: -5 }, { width: 1000, height: 1000 }), { x: 999, y: 0 });
+  assert.equal(toPixels({ x: 'no', y: 1 }, { width: 100, height: 100 }), null);
+});
+test('coords: downscale keeps aspect, never upscales', () => {
+  assert.deepEqual(downscaleSize(2560, 1440, 1280), { width: 1280, height: 720, scale: 0.5 });
+  assert.equal(downscaleSize(800, 600, 1280).scale, 1);
+});
+test('safety: risky words in four languages', () => {
+  for (const t of ['send this email', 'ye message bhejo', 'delete karo file', 'payment karo', 'پیغام بھیجو', 'संदेश भेजो']) {
+    assert.equal(isRiskyText(t), true, t);
+  }
+  assert.equal(isRiskyText('Chrome mein YouTube kholo'), false);
+});
+test('safety: approval denies by default', async () => {
+  assert.equal(needsApproval({ action: 'click' }, 'send it'), true);
+  assert.equal(needsApproval({ action: 'click' }, 'open YouTube'), false);
+  assert.equal(await approve(null, { action: 'click', risky: true }, 'x'), false);
+  assert.equal(await approve(async () => 'yes', { action: 'click', risky: true }, 'x'), false);
+  assert.equal(await approve(async () => true, { action: 'click', risky: true }, 'x'), true);
+});
+test('parser: local fast path, vision for clicks', () => {
+  assert.equal(parseLocal('neeche scroll').action, 'scroll');
+  assert.equal(parseLocal('likho: Assalam o Alaikum').text, 'Assalam o Alaikum');
+  assert.equal(parseLocal('Chrome mein YouTube kholo'), null);
+});
+test('prompt: parseStep is strict and clamps', () => {
+  assert.equal(parseStep('{"action":"click","x":1500,"y":20}').x, 1000);
+  assert.equal(parseStep('```json\n{"action":"done"}\n```').action, 'done');
+  assert.equal(parseStep('{"action":"hack"}'), null);
+  assert.equal(parseStep('no json'), null);
+  assert.match(buildPrompt('kholo'), /Roman Urdu/);
+});
+test('providers: gemini request shape + mock fetch', async () => {
+  let seen;
+  const step = await askVision({
+    provider: 'gemini', apiKey: 'test-key', instruction: 'YouTube kholo', imageBase64: 'AA==',
+    fetchImpl: async (url, opts) => {
+      seen = { url, opts };
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"action":"click","x":100,"y":200,"target":"YouTube"}' }] } }] }) };
+    },
+  });
+  assert.equal(step.action, 'click');
+  assert.match(seen.url, /gemini-2.0-flash/);
+  assert.equal(seen.opts.headers['x-goog-api-key'], 'test-key');
+});
+test('providers: missing key is a clear error, ollama needs none', async () => {
+  await assert.rejects(() => askVision({ provider: 'openai', instruction: 'x', imageBase64: 'AA==' }), /No openai API key/);
+  const step = await askVision({
+    provider: 'ollama', instruction: 'x', imageBase64: 'AA==',
+    fetchImpl: async () => ({ ok: true, json: async () => ({ message: { content: '{"action":"done"}' } }) }),
+  });
+  assert.equal(step.action, 'done');
+});
+test('agent: mock loop clicks with pixels, dry-run does not execute', async () => {
+  const executed = [];
+  const base = {
+    instruction: 'YouTube kholo',
+    capture: async () => ({ imageBase64: 'AA==', display: { width: 1920, height: 1080 } }),
+    ask: async ({ history }) => (history.length
+      ? { action: 'done' }
+      : { action: 'click', x: 500, y: 500, target: 'YouTube' }),
+    execute: async (s) => executed.push(s),
+  };
+  const r = await runInstruction(base);
+  assert.equal(r.status, 'done');
+  assert.deepEqual(executed[0].pixels, { x: 960, y: 540 });
+  executed.length = 0;
+  await runInstruction({ ...base, dryRun: true });
+  assert.equal(executed.length, 0);
+});
+test('agent: risky step denied stops before execute', async () => {
+  let ran = false;
+  const r = await runInstruction({
+    instruction: 'ye message bhejo',
+    capture: async () => ({ imageBase64: 'AA==', display: { width: 800, height: 600 } }),
+    ask: async () => ({ action: 'click', x: 10, y: 10, target: 'Send', risky: true }),
+    execute: async () => { ran = true; },
+    approver: async () => false,
+  });
+  assert.equal(r.status, 'denied');
+  assert.equal(ran, false);
+});
