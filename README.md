@@ -1,0 +1,76 @@
+# Clickora
+
+**Talk. It clicks.** — free open-source voice + screen agent for Windows.
+Hindi · Roman Urdu · Urdu · English — all languages supported.
+
+![Clickora demo](assets/demo.gif)
+
+Say *"Chrome mein YouTube kholo"* or *"open the blue button"* and Clickora
+looks at your screen, finds the target, and clicks, types or scrolls for you.
+Risky actions (send, delete, pay, install, shutdown) always ask first.
+
+[![CI](https://github.com/qamartrader/clickora/actions/workflows/ci.yml/badge.svg)](https://github.com/qamartrader/clickora/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/qamartrader/clickora)](https://github.com/qamartrader/clickora/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+## Why Clickora
+
+- **Your language.** Commands in Hindi, Roman Urdu, Urdu script and English.
+- **Fast.** Global hotkey (`Ctrl+Shift+Space`), tiny overlay, screenshot only
+  when a command needs eyes, local fast-path for scroll/type/keys so obvious
+  commands never wait for a model.
+- **Bring your own key, or none.** Gemini (free key), OpenAI, or fully local
+  Ollama vision models. Keys are saved only on your PC.
+- **Safe by default.** Send/delete/pay/install/shutdown steps need explicit
+  approval, denied by default. Dry-run mode shows steps without clicking.
+- **Private mode.** Restrict what Clickora may look at.
+
+## Install
+
+```powershell
+git clone https://github.com/qamartrader/clickora.git
+cd clickora
+npm install
+npm start
+```
+
+Press `Ctrl+Shift+Space`, add your Gemini key (free) or pick local Ollama in
+Settings, then talk or type. Windows installer: `npm run pack:win`.
+
+## How it works
+
+1. You speak or type an instruction.
+2. Clickora screenshots the screen (downscaled for speed) and asks your chosen
+   vision model for ONE step as strict JSON on a 0–1000 coordinate grid.
+3. The safety gate checks the step; risky steps pop an approval dialog.
+4. Clickora clicks/types/scrolls via Windows `user32`, then repeats until done
+   (max 8 steps).
+
+## Development
+
+```powershell
+npm test   # 10 unit tests: parser, safety, coordinates, providers, agent loop (mocked)
+```
+
+Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.
+The Electron shell (`src/main/`) targets Windows; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Safety & privacy
+
+- Screenshots go only to the provider **you** picked (or nowhere, with Ollama).
+- API keys never leave your PC except to that provider.
+- Approval is deny-by-default; no step runs on a timeout or error.
+- See [SECURITY.md](SECURITY.md).
+
+## Agent House
+
+Built by [Agent House](https://github.com/qamartrader) — home of AI agents &
+automation. Also try [Sonara AI Assistant](https://github.com/qamartrader/sonara)
+(voice control + dictation) and [PassForge CLI](https://github.com/qamartrader/passforge-cli).
+
+GitHub: https://github.com/qamartrader · X: https://x.com/malikjani1188 ·
+Instagram: https://instagram.com/agenthouse0 · YouTube: https://youtube.com/@AgentHouse0
+
+## License
+
+MIT — free and open source.
