@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Clickora</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+  <header><strong>Clickora</strong><span>Talk. It clicks.</span></header>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <input id="input" autocomplete="off" placeholder="Bolo ya likho: Chrome mein YouTube kholo">
+    <button type="button" id="mic" title="Voice (if supported)">🎙</button>
+    <button type="submit" id="go">▶</button>
+  </form>
+  <details>
+    <summary>Settings (key stays on this PC)</summary>
+    <label>Provider
+      <select id="provider"><option value="gemini">Gemini (free key)</option><option value="openai">OpenAI</option><option value="ollama">Ollama (local, free)</option></select>
+    </label>
+    <label>API key <input id="apiKey" type="password" placeholder="your own key"></label>
+    <label>Model <input id="model" placeholder="default"></label>
+    <label class="row"><input type="checkbox" id="privateMode"> Private mode (one window only)</label>
+    <label class="row"><input type="checkbox" id="dryRun"> Dry run (show steps, do not click)</label>
+    <button type="button" id="save">Save</button>
+  </details>
+  <footer>Ctrl+Shift+Space to open · Hindi · Roman Urdu · Urdu · English</footer>
+  <script src="renderer.js"></script>
+</body>
+</html>
