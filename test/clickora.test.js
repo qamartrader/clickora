@@ -7,6 +7,7 @@ const { parseLocal } = require('../src/core/parser');
 const { parseStep, buildPrompt } = require('../src/core/prompt');
 const { askVision } = require('../src/core/providers');
 const { runInstruction } = require('../src/core/agent');
+const { makeEntry, appendEntry, summarize, redactStep } = require('../src/core/journal');
 
 test('coords: 0-1000 grid maps to pixels and clamps', () => {
   assert.deepEqual(toPixels({ x: 500, y: 500 }, { width: 1920, height: 1080 }), { x: 960, y: 540 });
@@ -91,4 +92,29 @@ test('agent: risky step denied stops before execute', async () => {
   });
   assert.equal(r.status, 'denied');
   assert.equal(ran, false);
+});
+
+test('journal: typed text is never stored, only its length', () => {
+  const e = makeEntry({ instruction: 'likho secret', status: 'done', history: [{ action: 'type', text: 'my password' }, { action: 'click', target: 'Send', risky: true }] });
+  assert.equal(JSON.stringify(e).includes('my password'), false);
+  assert.equal(e.steps[0].typedChars, 11);
+  assert.match(summarize(e), /click: Send/);
+  assert.deepEqual(redactStep(null), { action: 'unknown' });
+});
+test('journal: append caps history and agent records every run', async () => {
+  let list = [];
+  for (let i = 0; i < 5; i += 1) list = appendEntry(list, makeEntry({ instruction: `cmd ${i}`, status: 'done' }), 3);
+  assert.equal(list.length, 3);
+  assert.equal(list[0].instruction, 'cmd 2');
+  const seen = [];
+  const r = await runInstruction({
+    instruction: 'neeche scroll',
+    capture: async () => { throw new Error('local path must not capture'); },
+    ask: async () => ({ action: 'done' }),
+    execute: async () => {},
+    onJournal: async (entry) => seen.push(entry),
+  });
+  assert.equal(r.status, 'done');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].steps[0].action, 'scroll');
 });

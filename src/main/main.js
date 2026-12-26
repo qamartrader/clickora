@@ -9,12 +9,13 @@ const { execFile } = require('node:child_process');
 const { runInstruction } = require('../core/agent');
 const { askVision } = require('../core/providers');
 const { downscaleSize } = require('../core/coords');
+const { appendEntry } = require('../core/journal');
 
 let win = null;
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
   try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); }
-  catch { return { provider: 'gemini', apiKey: '', model: '', privateMode: false, dryRun: false }; }
+  catch { return { provider: 'gemini', apiKey: '', model: '', privateMode: false, dryRun: false, spokenReplies: false }; }
 }
 function saveSettings(s) {
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
@@ -53,7 +54,7 @@ function ps(script) {
 }
 const MOUSE = `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,int d,int e);}'`;
 async function execute(step) {
-  if (process.platform !== 'win32') throw new Error('Clickora v0.1.0 targets Windows.');
+  if (process.platform !== 'win32') throw new Error('Clickora targets Windows.');
   if (step.action === 'click' || step.action === 'double_click') {
     const times = step.action === 'double_click' ? 2 : 1;
     let clicks = '';
@@ -71,6 +72,13 @@ async function execute(step) {
     if (k) await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${k}')`);
   }
 }
+const journalPath = () => path.join(app.getPath('userData'), 'journal.json');
+function loadJournal() { try { const j = JSON.parse(fs.readFileSync(journalPath(), 'utf8')); return Array.isArray(j) ? j : []; } catch { return []; } }
+function saveJournalEntry(entry) {
+  fs.mkdirSync(path.dirname(journalPath()), { recursive: true });
+  fs.writeFileSync(journalPath(), JSON.stringify(appendEntry(loadJournal(), entry), null, 2));
+}
+ipcMain.handle('journal:get', () => loadJournal().slice(-20).reverse());
 ipcMain.handle('settings:get', () => loadSettings());
 ipcMain.handle('settings:save', (_e, s) => { saveSettings(s); return true; });
 ipcMain.handle('run', async (event, instruction) => {
@@ -96,6 +104,7 @@ ipcMain.handle('run', async (event, instruction) => {
         return response === 0;
       },
       onEvent: send,
+      onJournal: async (entry) => saveJournalEntry(entry),
     });
     return result;
   } catch (err) {

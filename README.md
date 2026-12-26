@@ -24,6 +24,10 @@ Risky actions (send, delete, pay, install, shutdown) always ask first.
 - **Safe by default.** Send/delete/pay/install/shutdown steps need explicit
   approval, denied by default. Dry-run mode shows steps without clicking.
 - **Private mode.** Restrict what Clickora may look at.
+- **Audit journal.** Every run is recorded locally — type *"history dikhao"*
+  to see what was clicked, denied or dry-run. Typed text is never stored.
+- **Spoken replies.** Optional PC-voice answer when a task finishes or an
+  approval is denied — no key, no network.
 
 ## Install
 
@@ -49,7 +53,7 @@ Settings, then talk or type. Windows installer: `npm run pack:win`.
 ## Development
 
 ```powershell
-npm test   # 10 unit tests: parser, safety, coordinates, providers, agent loop (mocked)
+npm test   # 12 unit tests: parser, safety, coordinates, providers, agent loop, journal (mocked)
 ```
 
 Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.

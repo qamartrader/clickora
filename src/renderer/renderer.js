@@ -7,11 +7,16 @@ function line(text, cls) {
   d.textContent = text;
   log.appendChild(d); log.scrollTop = log.scrollHeight;
 }
+let spokenReplies = false;
+function speak(text) {
+  if (!spokenReplies || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = 'ur-PK'; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch { /* voice is optional */ }
+}
 window.clickora.onFocus(() => input.focus());
 window.clickora.onEvent((m) => {
   if (m.type === 'step') line(`→ ${m.step.action}${m.step.target ? `: ${m.step.target}` : ''}${m.dryRun ? ' (dry run)' : ''}`);
-  if (m.type === 'denied') line('Denied. Nothing was clicked.', 'err');
-  if (m.type === 'done') line('Done.', 'ok');
+  if (m.type === 'denied') { line('Denied. Nothing was clicked.', 'err'); speak('Approval nahi mili, kuch click nahi hua.'); }
+  if (m.type === 'done') { line('Done.', 'ok'); speak('Ho gaya.'); }
   if (m.type === 'ask') line(`? ${m.step.question}`);
 });
 document.getElementById('form').addEventListener('submit', async (e) => {
@@ -20,6 +25,12 @@ document.getElementById('form').addEventListener('submit', async (e) => {
   if (!text) return;
   input.value = '';
   line(`You: ${text}`, 'me');
+  if (/^(history|journal)( dikhao| dikha do| show)?$/i.test(text) || text === 'تاریخ دکھاؤ') {
+    const entries = await window.clickora.getJournal();
+    if (!entries.length) line('Journal khaali hai. Pehla command chala kar dekho.');
+    for (const e of entries.slice(0, 10)) line(`${e.at.slice(0, 16).replace('T', ' ')} [${e.status}] ${e.instruction}`);
+    return;
+  }
   const r = await window.clickora.run(text);
   if (r.status === 'error') line(r.error, 'err');
   else if (r.status === 'ask') line(`? ${r.question}`);
@@ -40,6 +51,8 @@ document.getElementById('mic').addEventListener('click', () => {
   for (const id of ['provider', 'apiKey', 'model']) document.getElementById(id).value = s[id] || '';
   document.getElementById('privateMode').checked = !!s.privateMode;
   document.getElementById('dryRun').checked = !!s.dryRun;
+  document.getElementById('spokenReplies').checked = !!s.spokenReplies;
+  spokenReplies = !!s.spokenReplies;
 })();
 document.getElementById('save').addEventListener('click', async () => {
   await window.clickora.saveSettings({
@@ -48,7 +61,9 @@ document.getElementById('save').addEventListener('click', async () => {
     model: document.getElementById('model').value,
     privateMode: document.getElementById('privateMode').checked,
     dryRun: document.getElementById('dryRun').checked,
+    spokenReplies: document.getElementById('spokenReplies').checked,
   });
+  spokenReplies = document.getElementById('spokenReplies').checked;
   line('Settings saved on this PC.', 'ok');
 });
 line('Bolo ya likho. Risky action par pehle approval mangunga.');
