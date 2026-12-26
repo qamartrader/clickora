@@ -1,0 +1,111 @@
+'use strict';
+// Clickora main process: tiny always-on-top overlay, global hotkey,
+// screenshot only when a command needs eyes, mouse/keyboard via PowerShell
+// user32 calls on Windows. No heavy native dependencies.
+const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, dialog } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { execFile } = require('node:child_process');
+const { runInstruction } = require('../core/agent');
+const { askVision } = require('../core/providers');
+const { downscaleSize } = require('../core/coords');
+
+let win = null;
+const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+function loadSettings() {
+  try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); }
+  catch { return { provider: 'gemini', apiKey: '', model: '', privateMode: false, dryRun: false }; }
+}
+function saveSettings(s) {
+  fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+  fs.writeFileSync(settingsPath(), JSON.stringify(s, null, 2));
+}
+function createWindow() {
+  win = new BrowserWindow({
+    width: 460, height: 560, alwaysOnTop: true, frame: false, resizable: false,
+    skipTaskbar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.on('blur', () => win.hide());
+}
+function toggle() {
+  if (!win) return;
+  if (win.isVisible()) win.hide();
+  else { win.show(); win.focus(); win.webContents.send('focus-input'); }
+}
+async function capture() {
+  const display = screen.getPrimaryDisplay();
+  const { width, height } = display.size;
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'], thumbnailSize: { width, height },
+  });
+  const shot = sources[0].thumbnail;
+  const small = downscaleSize(width, height, 1280);
+  const img = shot.resize({ width: small.width, height: small.height });
+  return { imageBase64: img.toPNG().toString('base64'), display: { width, height } };
+}
+function ps(script) {
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+      { windowsHide: true, timeout: 8000 }, (err) => (err ? reject(err) : resolve()));
+  });
+}
+const MOUSE = `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,int d,int e);}'`;
+async function execute(step) {
+  if (process.platform !== 'win32') throw new Error('Clickora v0.1.0 targets Windows.');
+  if (step.action === 'click' || step.action === 'double_click') {
+    const times = step.action === 'double_click' ? 2 : 1;
+    let clicks = '';
+    for (let i = 0; i < times; i += 1) clicks += '[M]::mouse_event(0x0002,0,0,0,0);[M]::mouse_event(0x0004,0,0,0,0);';
+    await ps(`${MOUSE};[M]::SetCursorPos(${step.pixels.x},${step.pixels.y});${clicks}`);
+  } else if (step.action === 'scroll') {
+    const delta = (step.direction === 'up' ? 1 : -1) * (step.amount || 600);
+    await ps(`${MOUSE};[M]::mouse_event(0x0800,0,0,${delta},0)`);
+  } else if (step.action === 'type') {
+    const safe = String(step.text).replace(/'/g, "''").replace(/([+^%~(){}[\]])/g, '{$1}');
+    await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${safe}')`);
+  } else if (step.action === 'key') {
+    const map = { enter: '{ENTER}', escape: '{ESC}', tab: '{TAB}', backspace: '{BS}' };
+    const k = map[String(step.key).toLowerCase()];
+    if (k) await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${k}')`);
+  }
+}
+ipcMain.handle('settings:get', () => loadSettings());
+ipcMain.handle('settings:save', (_e, s) => { saveSettings(s); return true; });
+ipcMain.handle('run', async (event, instruction) => {
+  const s = loadSettings();
+  const send = (msg) => event.sender.send('event', msg);
+  try {
+    const result = await runInstruction({
+      instruction,
+      capture,
+      ask: ({ instruction: i, history, imageBase64 }) => askVision({
+        provider: s.provider, apiKey: s.apiKey, model: s.model || undefined,
+        instruction: i, history, imageBase64,
+      }),
+      execute,
+      dryRun: s.dryRun === true,
+      approver: async (step) => {
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'warning', buttons: ['Allow once', 'Deny'], defaultId: 1, cancelId: 1,
+          title: 'Clickora approval',
+          message: 'Risky action. Allow it once?',
+          detail: `${step.action}${step.target ? `: ${step.target}` : ''}${step.text ? `: ${step.text}` : ''}`,
+        });
+        return response === 0;
+      },
+      onEvent: send,
+    });
+    return result;
+  } catch (err) {
+    return { status: 'error', error: String(err.message || err) };
+  }
+});
+app.whenReady().then(() => {
+  createWindow();
+  globalShortcut.register('Control+Shift+Space', toggle);
+  toggle();
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', (e) => e.preventDefault());
