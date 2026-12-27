@@ -1,4 +1,7 @@
 # Changelog
+## v0.4.0 — 2026-12-28
+- Routines: teach Clickora a multi-step job once ("routine banao subah: Chrome kholo; neeche scroll"), run it by name ("routine subah chalao"), list with "routines dikhao". Stored locally in routines.json (max 8 steps); risky, nested or stop steps are refused at save and run time, and "ruk jao" / Esc Esc stops the chain before the next step.
+- Tests 14 → 16.
 ## v0.3.0 — 2026-12-27
 - Stop anytime: say/type "ruk jao" / "stop" / "bas karo" (Hindi, Roman Urdu, Urdu, English), press Esc Esc in the overlay, or hit the ■ button — the running task cancels before the next click, and the journal records it as cancelled. Lookalikes like "stopwatch kholo" never cancel.
 - Tests 12 → 14.

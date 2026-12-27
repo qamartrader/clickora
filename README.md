@@ -28,6 +28,9 @@ Risky actions (send, delete, pay, install, shutdown) always ask first.
   to see what was clicked, denied or dry-run. Typed text is never stored.
 - **Stop anytime.** Say *"ruk jao"*, press `Esc Esc`, or hit ■ — Clickora
   cancels before the next click and journals it. No runaway agent.
+- **Routines.** Teach it once: *"routine banao subah: Chrome kholo; neeche scroll"*,
+  then *"routine subah chalao"* runs every step. Stored only on your PC;
+  risky or nested steps are refused, and *"ruk jao"* stops the chain.
 - **Spoken replies.** Optional PC-voice answer when a task finishes or an
   approval is denied — no key, no network.
 
@@ -55,7 +58,7 @@ Settings, then talk or type. Windows installer: `npm run pack:win`.
 ## Development
 
 ```powershell
-npm test   # 14 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel (mocked)
+npm test   # 16 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines (mocked)
 ```
 
 Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.
