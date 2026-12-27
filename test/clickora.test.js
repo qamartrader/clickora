@@ -8,6 +8,7 @@ const { parseStep, buildPrompt } = require('../src/core/prompt');
 const { askVision } = require('../src/core/providers');
 const { runInstruction } = require('../src/core/agent');
 const { makeEntry, appendEntry, summarize, redactStep } = require('../src/core/journal');
+const { parseRoutineCommand, saveRoutine, listRoutines, runRoutine } = require('../src/core/routines');
 
 test('coords: 0-1000 grid maps to pixels and clamps', () => {
   assert.deepEqual(toPixels({ x: 500, y: 500 }, { width: 1920, height: 1080 }), { x: 960, y: 540 });
@@ -136,4 +137,27 @@ test('agent: cancel mid-task stops before the next click and journals it', async
   assert.equal(r.status, 'cancelled');
   assert.equal(executed.length, 0);
   assert.equal(seen[0].status, 'cancelled');
+});
+
+test('routines: save, list and run by name in four-language commands', async () => {
+  assert.deepEqual(parseRoutineCommand('routine banao subah: Chrome kholo; neeche scroll'),
+    { type: 'save', name: 'subah', steps: ['Chrome kholo', 'neeche scroll'] });
+  assert.equal(parseRoutineCommand('routine subah chalao').type, 'run');
+  assert.equal(parseRoutineCommand('routines dikhao').type, 'list');
+  const saved = saveRoutine({}, 'subah', ['Chrome kholo', 'neeche scroll']);
+  assert.equal(saved.ok, true);
+  assert.match(listRoutines(saved.store), /subah: Chrome kholo/);
+  const ran = [];
+  const r = await runRoutine(saved.store, 'subah', async (step) => { ran.push(step); return { status: 'done' }; });
+  assert.equal(r.status, 'done'); assert.deepEqual(ran, ['Chrome kholo', 'neeche scroll']);
+});
+test('routines: risky, nested and oversized routines are refused, cancel stops chain', async () => {
+  assert.equal(saveRoutine({}, 'x', ['ye message bhejo']).ok, false);
+  assert.equal(saveRoutine({}, 'x', ['routine subah chalao']).ok, false);
+  assert.equal(saveRoutine({}, 'x', Array(9).fill('neeche scroll')).ok, false);
+  const signal = { cancelled: false };
+  const r = await runRoutine({ a: ['neeche scroll', 'upar scroll'] }, 'a',
+    async () => { signal.cancelled = true; return { status: 'done' }; }, signal);
+  assert.equal(r.status, 'cancelled'); assert.equal(r.results.length, 1);
+  assert.equal((await runRoutine({}, 'nope', async () => ({ status: 'done' }))).status, 'not_found');
 });
