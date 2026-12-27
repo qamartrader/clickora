@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { toPixels, downscaleSize } = require('../src/core/coords');
 const { isRiskyText, needsApproval, approve } = require('../src/core/safety');
-const { parseLocal } = require('../src/core/parser');
+const { parseLocal, isStopCommand } = require('../src/core/parser');
 const { parseStep, buildPrompt } = require('../src/core/prompt');
 const { askVision } = require('../src/core/providers');
 const { runInstruction } = require('../src/core/agent');
@@ -117,4 +117,23 @@ test('journal: append caps history and agent records every run', async () => {
   assert.equal(r.status, 'done');
   assert.equal(seen.length, 1);
   assert.equal(seen[0].steps[0].action, 'scroll');
+});
+
+test('stop: phrases in four languages, lookalikes never cancel', () => {
+  for (const t of ['ruk jao', 'Stop', 'bas karo', 'रुक जाओ', 'رک جاؤ']) assert.equal(isStopCommand(t), true, t);
+  for (const t of ['stopwatch kholo', 'basement kholo', 'Chrome mein YouTube kholo']) assert.equal(isStopCommand(t), false, t);
+});
+test('agent: cancel mid-task stops before the next click and journals it', async () => {
+  const signal = { cancelled: false };
+  const executed = []; const seen = [];
+  const r = await runInstruction({
+    instruction: 'YouTube kholo', signal,
+    capture: async () => ({ imageBase64: 'AA==', display: { width: 800, height: 600 } }),
+    ask: async () => { signal.cancelled = true; return { action: 'click', x: 10, y: 10, target: 'YouTube' }; },
+    execute: async (s) => executed.push(s),
+    onJournal: async (entry) => seen.push(entry),
+  });
+  assert.equal(r.status, 'cancelled');
+  assert.equal(executed.length, 0);
+  assert.equal(seen[0].status, 'cancelled');
 });

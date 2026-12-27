@@ -14,6 +14,9 @@ const KEYS = [
   { key: 'escape', re: /\b(escape dabao|press escape|esc dabao)\b/i },
   { key: 'tab', re: /\b(tab dabao|press tab)\b/i },
 ];
+// Stop phrases in all four languages: exact-ish, so "stopwatch kholo" never cancels.
+const STOP = /^(stop|ruk jao|rukjao|bas karo|bas|band karo|roko|रुक जाओ|बस करो|رک جاؤ|بس کرو)[.!]?$/i;
+function isStopCommand(instruction) { return STOP.test(String(instruction || '').trim()); }
 function parseLocal(instruction) {
   const text = String(instruction || '').trim();
   if (!text) return null;
@@ -27,4 +30,4 @@ function parseLocal(instruction) {
   if (typeMatch) return { action: 'type', text: typeMatch[1].trim(), local: true, risky: isRiskyText(text) };
   return null; // needs eyes: vision model decides where to click
 }
-module.exports = { parseLocal };
+module.exports = { parseLocal, isStopCommand };

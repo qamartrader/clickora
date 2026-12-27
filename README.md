@@ -26,6 +26,8 @@ Risky actions (send, delete, pay, install, shutdown) always ask first.
 - **Private mode.** Restrict what Clickora may look at.
 - **Audit journal.** Every run is recorded locally — type *"history dikhao"*
   to see what was clicked, denied or dry-run. Typed text is never stored.
+- **Stop anytime.** Say *"ruk jao"*, press `Esc Esc`, or hit ■ — Clickora
+  cancels before the next click and journals it. No runaway agent.
 - **Spoken replies.** Optional PC-voice answer when a task finishes or an
   approval is denied — no key, no network.
 
@@ -53,7 +55,7 @@ Settings, then talk or type. Windows installer: `npm run pack:win`.
 ## Development
 
 ```powershell
-npm test   # 12 unit tests: parser, safety, coordinates, providers, agent loop, journal (mocked)
+npm test   # 14 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel (mocked)
 ```
 
 Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.

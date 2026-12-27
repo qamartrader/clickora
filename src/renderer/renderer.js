@@ -18,6 +18,21 @@ window.clickora.onEvent((m) => {
   if (m.type === 'denied') { line('Denied. Nothing was clicked.', 'err'); speak('Approval nahi mili, kuch click nahi hua.'); }
   if (m.type === 'done') { line('Done.', 'ok'); speak('Ho gaya.'); }
   if (m.type === 'ask') line(`? ${m.step.question}`);
+  if (m.type === 'cancelled') { line('Ruk gaya. Aagay koi click nahi hoga.', 'err'); speak('Ruk gaya.'); }
+});
+const STOP_RE = /^(stop|ruk jao|rukjao|bas karo|bas|band karo|roko|रुक जाओ|बस करो|رک جاؤ|بس کرو)[.!]?$/i;
+let running = false;
+async function stopRun() {
+  if (!running) { line('Kuch chal hi nahi raha.'); return; }
+  await window.clickora.cancel();
+  line('Rok raha hoon…');
+}
+document.getElementById('stop').addEventListener('click', stopRun);
+let lastEsc = 0;
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const now = Date.now();
+  if (now - lastEsc < 1000) { lastEsc = 0; stopRun(); } else lastEsc = now;
 });
 document.getElementById('form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -31,10 +46,15 @@ document.getElementById('form').addEventListener('submit', async (e) => {
     for (const e of entries.slice(0, 10)) line(`${e.at.slice(0, 16).replace('T', ' ')} [${e.status}] ${e.instruction}`);
     return;
   }
-  const r = await window.clickora.run(text);
+  if (STOP_RE.test(text)) { await stopRun(); return; }
+  if (running) { line('Pehla kaam chal raha hai — "ruk jao" bolo ya khatam honay do.'); return; }
+  running = true;
+  let r;
+  try { r = await window.clickora.run(text); } finally { running = false; }
   if (r.status === 'error') line(r.error, 'err');
   else if (r.status === 'ask') line(`? ${r.question}`);
   else if (r.status === 'denied') line('Stopped: approval denied.', 'err');
+  else if (r.status === 'cancelled') line('Cancelled — journal mein record ho gaya.', 'err');
   else line(`Finished (${r.status}).`, 'ok');
 });
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

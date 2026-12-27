@@ -81,11 +81,20 @@ function saveJournalEntry(entry) {
 ipcMain.handle('journal:get', () => loadJournal().slice(-20).reverse());
 ipcMain.handle('settings:get', () => loadSettings());
 ipcMain.handle('settings:save', (_e, s) => { saveSettings(s); return true; });
+let currentSignal = null;
+ipcMain.handle('run:cancel', () => {
+  if (!currentSignal) return { cancelled: false };
+  currentSignal.cancelled = true;
+  return { cancelled: true };
+});
 ipcMain.handle('run', async (event, instruction) => {
   const s = loadSettings();
   const send = (msg) => event.sender.send('event', msg);
+  const signal = { cancelled: false };
+  currentSignal = signal;
   try {
     const result = await runInstruction({
+      signal,
       instruction,
       capture,
       ask: ({ instruction: i, history, imageBase64 }) => askVision({
@@ -109,6 +118,8 @@ ipcMain.handle('run', async (event, instruction) => {
     return result;
   } catch (err) {
     return { status: 'error', error: String(err.message || err) };
+  } finally {
+    if (currentSignal === signal) currentSignal = null;
   }
 });
 app.whenReady().then(() => {

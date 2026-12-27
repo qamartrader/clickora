@@ -1,4 +1,7 @@
 # Changelog
+## v0.3.0 — 2026-12-27
+- Stop anytime: say/type "ruk jao" / "stop" / "bas karo" (Hindi, Roman Urdu, Urdu, English), press Esc Esc in the overlay, or hit the ■ button — the running task cancels before the next click, and the journal records it as cancelled. Lookalikes like "stopwatch kholo" never cancel.
+- Tests 12 → 14.
 ## v0.2.0 — 2026-12-27
 - Audit journal: every run (done, denied, dry-run) is recorded locally in journal.json — say/type "history dikhao" to see the last runs. Typed text and API keys are never stored, only action names and targets.
 - Spoken replies (optional, Settings): Clickora answers out loud with the PC voice when a task finishes or approval is denied. No key, no network.
