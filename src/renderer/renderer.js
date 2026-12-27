@@ -17,6 +17,7 @@ window.clickora.onEvent((m) => {
   if (m.type === 'step') line(`→ ${m.step.action}${m.step.target ? `: ${m.step.target}` : ''}${m.dryRun ? ' (dry run)' : ''}`);
   if (m.type === 'denied') { line('Denied. Nothing was clicked.', 'err'); speak('Approval nahi mili, kuch click nahi hua.'); }
   if (m.type === 'done') { line('Done.', 'ok'); speak('Ho gaya.'); }
+  if (m.type === 'routine') line(m.text, 'ok');
   if (m.type === 'ask') line(`? ${m.step.question}`);
   if (m.type === 'cancelled') { line('Ruk gaya. Aagay koi click nahi hoga.', 'err'); speak('Ruk gaya.'); }
 });
@@ -54,6 +55,7 @@ document.getElementById('form').addEventListener('submit', async (e) => {
   if (r.status === 'error') line(r.error, 'err');
   else if (r.status === 'ask') line(`? ${r.question}`);
   else if (r.status === 'denied') line('Stopped: approval denied.', 'err');
+  else if (r.status === 'refused') line(r.error, 'err');
   else if (r.status === 'cancelled') line('Cancelled — journal mein record ho gaya.', 'err');
   else line(`Finished (${r.status}).`, 'ok');
 });
