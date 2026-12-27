@@ -10,6 +10,7 @@ const { runInstruction } = require('../core/agent');
 const { askVision } = require('../core/providers');
 const { downscaleSize } = require('../core/coords');
 const { appendEntry } = require('../core/journal');
+const { parseRoutineCommand, saveRoutine, listRoutines, runRoutine } = require('../core/routines');
 
 let win = null;
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
@@ -78,6 +79,9 @@ function saveJournalEntry(entry) {
   fs.mkdirSync(path.dirname(journalPath()), { recursive: true });
   fs.writeFileSync(journalPath(), JSON.stringify(appendEntry(loadJournal(), entry), null, 2));
 }
+const routinesPath = () => path.join(app.getPath('userData'), 'routines.json');
+function loadRoutines() { try { const r = JSON.parse(fs.readFileSync(routinesPath(), 'utf8')); return r && typeof r === 'object' ? r : {}; } catch { return {}; } }
+function persistRoutines(store) { fs.mkdirSync(path.dirname(routinesPath()), { recursive: true }); fs.writeFileSync(routinesPath(), JSON.stringify(store, null, 2)); }
 ipcMain.handle('journal:get', () => loadJournal().slice(-20).reverse());
 ipcMain.handle('settings:get', () => loadSettings());
 ipcMain.handle('settings:save', (_e, s) => { saveSettings(s); return true; });
@@ -92,10 +96,9 @@ ipcMain.handle('run', async (event, instruction) => {
   const send = (msg) => event.sender.send('event', msg);
   const signal = { cancelled: false };
   currentSignal = signal;
-  try {
-    const result = await runInstruction({
+  const runOne = (instr) => runInstruction({
       signal,
-      instruction,
+      instruction: instr,
       capture,
       ask: ({ instruction: i, history, imageBase64 }) => askVision({
         provider: s.provider, apiKey: s.apiKey, model: s.model || undefined,
@@ -115,7 +118,21 @@ ipcMain.handle('run', async (event, instruction) => {
       onEvent: send,
       onJournal: async (entry) => saveJournalEntry(entry),
     });
-    return result;
+  try {
+    const rc = parseRoutineCommand(instruction);
+    if (rc && rc.type === 'list') { send({ type: 'routine', text: listRoutines(loadRoutines()) }); return { status: 'done', routine: 'list' }; }
+    if (rc && rc.type === 'save') {
+      const saved = saveRoutine(loadRoutines(), rc.name, rc.steps);
+      if (!saved.ok) return { status: 'refused', error: saved.error };
+      persistRoutines(saved.store);
+      send({ type: 'routine', text: `Routine "${rc.name}" save ho gayi (${rc.steps.length} steps).` });
+      return { status: 'done', routine: rc.name };
+    }
+    if (rc && rc.type === 'run') {
+      const r = await runRoutine(loadRoutines(), rc.name, runOne, signal);
+      return r.status === 'not_found' ? { status: 'error', error: `Routine "${rc.name}" nahi mili.` } : r;
+    }
+    return await runOne(instruction);
   } catch (err) {
     return { status: 'error', error: String(err.message || err) };
   } finally {
