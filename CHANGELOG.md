@@ -1,4 +1,7 @@
 # Changelog
+## v0.5.0 — 2026-12-28
+- Scheduled routines: "routine subah roz 9 baje chalao" runs the routine itself every day at that time while Clickora is open; "schedules dikhao" lists schedules, "routine subah band karo" turns one off. Stored locally in schedules.json, marked before running so it can never fire twice in a day, and a scheduled run can never approve a risky step unattended.
+- Tests 16 → 18.
 ## v0.4.0 — 2026-12-28
 - Routines: teach Clickora a multi-step job once ("routine banao subah: Chrome kholo; neeche scroll"), run it by name ("routine subah chalao"), list with "routines dikhao". Stored locally in routines.json (max 8 steps); risky, nested or stop steps are refused at save and run time, and "ruk jao" / Esc Esc stops the chain before the next step.
 - Tests 14 → 16.

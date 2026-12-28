@@ -31,6 +31,10 @@ Risky actions (send, delete, pay, install, shutdown) always ask first.
 - **Routines.** Teach it once: *"routine banao subah: Chrome kholo; neeche scroll"*,
   then *"routine subah chalao"* runs every step. Stored only on your PC;
   risky or nested steps are refused, and *"ruk jao"* stops the chain.
+- **Scheduled routines.** *"routine subah roz 9 baje chalao"* — the routine
+  runs itself every day at that time while Clickora is open. *"schedules
+  dikhao"* lists them, *"routine subah band karo"* turns one off. Scheduled
+  runs can never approve a risky step on their own.
 - **Spoken replies.** Optional PC-voice answer when a task finishes or an
   approval is denied — no key, no network.
 
@@ -58,7 +62,7 @@ Settings, then talk or type. Windows installer: `npm run pack:win`.
 ## Development
 
 ```powershell
-npm test   # 16 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines (mocked)
+npm test   # 18 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines, schedule (mocked)
 ```
 
 Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.

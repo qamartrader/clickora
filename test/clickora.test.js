@@ -9,6 +9,7 @@ const { askVision } = require('../src/core/providers');
 const { runInstruction } = require('../src/core/agent');
 const { makeEntry, appendEntry, summarize, redactStep } = require('../src/core/journal');
 const { parseRoutineCommand, saveRoutine, listRoutines, runRoutine } = require('../src/core/routines');
+const { parseScheduleCommand, setSchedule, removeSchedule, listSchedules, dueSchedules, markRun } = require('../src/core/schedule');
 
 test('coords: 0-1000 grid maps to pixels and clamps', () => {
   assert.deepEqual(toPixels({ x: 500, y: 500 }, { width: 1920, height: 1080 }), { x: 960, y: 540 });
@@ -160,4 +161,27 @@ test('routines: risky, nested and oversized routines are refused, cancel stops c
     async () => { signal.cancelled = true; return { status: 'done' }; }, signal);
   assert.equal(r.status, 'cancelled'); assert.equal(r.results.length, 1);
   assert.equal((await runRoutine({}, 'nope', async () => ({ status: 'done' }))).status, 'not_found');
+});
+
+test('schedule: parse daily time in Roman Urdu and English, reject bad times', () => {
+  assert.deepEqual(parseScheduleCommand('routine subah roz 9 baje chalao'), { type: 'set', name: 'subah', hour: 9, minute: 0 });
+  assert.deepEqual(parseScheduleCommand('routine report roz 9:30 pm chalao'), { type: 'set', name: 'report', hour: 21, minute: 30 });
+  assert.equal(parseScheduleCommand('routine subah roz 25 baje chalao').type, 'invalid');
+  assert.equal(parseScheduleCommand('routine subah band karo').type, 'off');
+  assert.equal(parseScheduleCommand('schedules dikhao').type, 'list');
+  assert.equal(parseScheduleCommand('routine subah chalao'), null); // plain run stays a routine
+});
+test('schedule: due once a day, mark-before-run prevents double fire', () => {
+  let store = setSchedule([], 'subah', 9, 0);
+  store = setSchedule(store, 'subah', 10, 15); // re-set replaces, never duplicates
+  assert.equal(store.length, 1);
+  assert.match(listSchedules(store), /subah: roz 10:15/);
+  const before = new Date(2026, 11, 28, 10, 14);
+  const at = new Date(2026, 11, 28, 10, 15);
+  assert.equal(dueSchedules(store, before).length, 0);
+  assert.equal(dueSchedules(store, at).length, 1);
+  store = markRun(store, 'subah', at);
+  assert.equal(dueSchedules(store, new Date(2026, 11, 28, 23, 59)).length, 0);
+  assert.equal(dueSchedules(store, new Date(2026, 11, 29, 10, 15)).length, 1);
+  assert.equal(removeSchedule(store, 'subah').length, 0);
 });

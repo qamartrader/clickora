@@ -11,6 +11,7 @@ const { askVision } = require('../core/providers');
 const { downscaleSize } = require('../core/coords');
 const { appendEntry } = require('../core/journal');
 const { parseRoutineCommand, saveRoutine, listRoutines, runRoutine } = require('../core/routines');
+const { parseScheduleCommand, setSchedule, removeSchedule, listSchedules, dueSchedules, markRun, pad } = require('../core/schedule');
 
 let win = null;
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
@@ -82,6 +83,24 @@ function saveJournalEntry(entry) {
 const routinesPath = () => path.join(app.getPath('userData'), 'routines.json');
 function loadRoutines() { try { const r = JSON.parse(fs.readFileSync(routinesPath(), 'utf8')); return r && typeof r === 'object' ? r : {}; } catch { return {}; } }
 function persistRoutines(store) { fs.mkdirSync(path.dirname(routinesPath()), { recursive: true }); fs.writeFileSync(routinesPath(), JSON.stringify(store, null, 2)); }
+const schedulesPath = () => path.join(app.getPath('userData'), 'schedules.json');
+function loadSchedules() { try { const r = JSON.parse(fs.readFileSync(schedulesPath(), 'utf8')); return Array.isArray(r) ? r : []; } catch { return []; } }
+function persistSchedules(store) { fs.mkdirSync(path.dirname(schedulesPath()), { recursive: true }); fs.writeFileSync(schedulesPath(), JSON.stringify(store, null, 2)); }
+let scheduledSignal = null;
+async function checkSchedules() {
+  if (scheduledSignal || currentSignal) return; // never overlap a live task
+  const due = dueSchedules(loadSchedules());
+  if (!due.length) return;
+  const job = due[0];
+  persistSchedules(markRun(loadSchedules(), job.name)); // mark first: no double-fire
+  const signal = { cancelled: false }; scheduledSignal = signal; currentSignal = signal;
+  try {
+    const send = (msg) => { if (win) win.webContents.send('event', msg); };
+    send({ type: 'routine', text: `Schedule: routine "${job.name}" roz ${pad(job.hour)}:${pad(job.minute)} par chal rahi hai.` });
+    await runRoutine(loadRoutines(), job.name, buildRunOne(send, signal, true), signal);
+  } catch { /* journal already records the run */ }
+  finally { scheduledSignal = null; if (currentSignal === signal) currentSignal = null; }
+}
 ipcMain.handle('journal:get', () => loadJournal().slice(-20).reverse());
 ipcMain.handle('settings:get', () => loadSettings());
 ipcMain.handle('settings:save', (_e, s) => { saveSettings(s); return true; });
@@ -91,12 +110,9 @@ ipcMain.handle('run:cancel', () => {
   currentSignal.cancelled = true;
   return { cancelled: true };
 });
-ipcMain.handle('run', async (event, instruction) => {
+function buildRunOne(send, signal, unattended) {
   const s = loadSettings();
-  const send = (msg) => event.sender.send('event', msg);
-  const signal = { cancelled: false };
-  currentSignal = signal;
-  const runOne = (instr) => runInstruction({
+  return (instr) => runInstruction({
       signal,
       instruction: instr,
       capture,
@@ -107,6 +123,7 @@ ipcMain.handle('run', async (event, instruction) => {
       execute,
       dryRun: s.dryRun === true,
       approver: async (step) => {
+        if (unattended) return false; // scheduled runs never approve risky steps
         const { response } = await dialog.showMessageBox(win, {
           type: 'warning', buttons: ['Allow once', 'Deny'], defaultId: 1, cancelId: 1,
           title: 'Clickora approval',
@@ -118,7 +135,28 @@ ipcMain.handle('run', async (event, instruction) => {
       onEvent: send,
       onJournal: async (entry) => saveJournalEntry(entry),
     });
+}
+ipcMain.handle('run', async (event, instruction) => {
+  const s = loadSettings();
+  const send = (msg) => event.sender.send('event', msg);
+  const signal = { cancelled: false };
+  currentSignal = signal;
+  const runOne = buildRunOne(send, signal, false);
   try {
+    const sc = parseScheduleCommand(instruction);
+    if (sc && sc.type === 'invalid') return { status: 'refused', error: 'Waqt ghalat hai. Misal: routine subah roz 9 baje chalao' };
+    if (sc && sc.type === 'list') { send({ type: 'routine', text: listSchedules(loadSchedules()) }); return { status: 'done', schedule: 'list' }; }
+    if (sc && sc.type === 'off') {
+      persistSchedules(removeSchedule(loadSchedules(), sc.name));
+      send({ type: 'routine', text: `Routine "${sc.name}" ka schedule band ho gaya.` });
+      return { status: 'done', schedule: sc.name };
+    }
+    if (sc && sc.type === 'set') {
+      if (!loadRoutines()[sc.name]) return { status: 'error', error: `Routine "${sc.name}" nahi mili. Pehle banao: routine banao ${sc.name}: Chrome kholo; neeche scroll` };
+      persistSchedules(setSchedule(loadSchedules(), sc.name, sc.hour, sc.minute));
+      send({ type: 'routine', text: `Ho gaya: routine "${sc.name}" roz ${pad(sc.hour)}:${pad(sc.minute)} par khud chalegi.` });
+      return { status: 'done', schedule: sc.name };
+    }
     const rc = parseRoutineCommand(instruction);
     if (rc && rc.type === 'list') { send({ type: 'routine', text: listRoutines(loadRoutines()) }); return { status: 'done', routine: 'list' }; }
     if (rc && rc.type === 'save') {
@@ -142,6 +180,8 @@ ipcMain.handle('run', async (event, instruction) => {
 app.whenReady().then(() => {
   createWindow();
   globalShortcut.register('Control+Shift+Space', toggle);
+  setInterval(checkSchedules, 30000);
+  checkSchedules();
   toggle();
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());
