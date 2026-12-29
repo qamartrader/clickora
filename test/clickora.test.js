@@ -185,3 +185,29 @@ test('schedule: due once a day, mark-before-run prevents double fire', () => {
   assert.equal(dueSchedules(store, new Date(2026, 11, 29, 10, 15)).length, 1);
   assert.equal(removeSchedule(store, 'subah').length, 0);
 });
+
+const { signature, detectLoop } = require('../src/core/loopguard');
+test('loop guard: third identical click and A-B-A-B ping-pong are stopped', () => {
+  const a = { action: 'click', x: 500, y: 500, target: 'Play' };
+  const near = { action: 'click', x: 512, y: 498, target: 'play' };
+  const b = { action: 'click', x: 100, y: 100, target: 'Back' };
+  assert.equal(signature(a), signature(near)); // coarse bucket, case-insensitive
+  assert.equal(detectLoop([a], near).loop, false); // one retry is allowed
+  assert.equal(detectLoop([a, near], a).kind, 'repeat');
+  assert.equal(detectLoop([a, b, a], b).kind, 'pingpong');
+  assert.equal(detectLoop([a, b], { action: 'scroll', direction: 'down' }).loop, false);
+  assert.equal(signature({ action: 'type', text: 'secret' }).includes('secret'), false);
+});
+test('agent: loop guard stops before the stuck click and journals it', async () => {
+  const executed = []; const seen = [];
+  const r = await runInstruction({
+    instruction: 'video chalao',
+    capture: async () => ({ imageBase64: 'AA==', display: { width: 800, height: 600 } }),
+    ask: async () => ({ action: 'click', x: 500, y: 500, target: 'Play' }),
+    execute: async (s) => executed.push(s),
+    onJournal: async (entry) => seen.push(entry),
+  });
+  assert.equal(r.status, 'loop_stopped'); assert.equal(r.kind, 'repeat');
+  assert.equal(executed.length, 2); // third identical click never ran
+  assert.equal(seen[0].status, 'loop_stopped');
+});

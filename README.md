@@ -35,6 +35,9 @@ Risky actions (send, delete, pay, install, shutdown) always ask first.
   runs itself every day at that time while Clickora is open. *"schedules
   dikhao"* lists them, *"routine subah band karo"* turns one off. Scheduled
   runs can never approve a risky step on their own.
+- **Loop Guard.** If the model tries the same click a third time, or
+  ping-pongs A-B-A-B between two spots, Clickora stops before the stuck
+  click and journals it as `loop_stopped` — no wasted steps or API calls.
 - **Spoken replies.** Optional PC-voice answer when a task finishes or an
   approval is denied — no key, no network.
 
@@ -62,7 +65,7 @@ Settings, then talk or type. Windows installer: `npm run pack:win`.
 ## Development
 
 ```powershell
-npm test   # 18 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines, schedule (mocked)
+npm test   # 20 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines, schedule, loop guard (mocked)
 ```
 
 Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.

@@ -6,6 +6,7 @@ const { parseLocal } = require('./parser');
 const { approve } = require('./safety');
 const { toPixels } = require('./coords');
 const { makeEntry } = require('./journal');
+const { detectLoop } = require('./loopguard');
 
 async function runInstruction({
   instruction,
@@ -53,6 +54,11 @@ async function runInstruction({
       const px = toPixels(step, shot.display);
       if (!px) return finish({ status: 'error', error: 'Bad coordinates from model', history });
       step.pixels = px;
+    }
+    const loop = detectLoop(history, step);
+    if (loop.loop) {
+      onEvent({ type: 'loop_stopped', step, kind: loop.kind });
+      return finish({ status: 'loop_stopped', kind: loop.kind, history });
     }
     if (!(await approve(approver, step, instruction))) {
       onEvent({ type: 'denied', step });

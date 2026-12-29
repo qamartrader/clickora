@@ -1,4 +1,7 @@
 # Changelog
+## v0.6.0 — 2026-12-30
+- Loop Guard: the agent stops before a third identical click or an A-B-A-B ping-pong between two spots, journaling the run as `loop_stopped` instead of burning steps/API calls to max steps. Signatures use a coarse coordinate bucket and never include typed text; one honest retry is still allowed.
+- Tests 18 → 20.
 ## v0.5.0 — 2026-12-28
 - Scheduled routines: "routine subah roz 9 baje chalao" runs the routine itself every day at that time while Clickora is open; "schedules dikhao" lists schedules, "routine subah band karo" turns one off. Stored locally in schedules.json, marked before running so it can never fire twice in a day, and a scheduled run can never approve a risky step unattended.
 - Tests 16 → 18.
