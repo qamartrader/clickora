@@ -9,6 +9,7 @@ function redactStep(step) {
   const out = { action: String(step.action || 'unknown') };
   if (step.target) out.target = String(step.target).slice(0, 120);
   if (step.direction) out.direction = String(step.direction);
+  if (step.amount) out.amount = Number(step.amount) || 600;
   if (step.key) out.key = String(step.key);
   if (step.action === 'type') out.typedChars = String(step.text || '').length; // never the text itself
   if (step.risky) out.risky = true;

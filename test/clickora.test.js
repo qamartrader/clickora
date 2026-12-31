@@ -211,3 +211,26 @@ test('agent: loop guard stops before the stuck click and journals it', async () 
   assert.equal(executed.length, 2); // third identical click never ran
   assert.equal(seen[0].status, 'loop_stopped');
 });
+
+const { isUndoCommand, inverseStep, planUndo } = require('../src/core/undo');
+test('undo: phrases in four languages, lookalikes refused', () => {
+  for (const t of ['undo karo', 'wapas karo', 'undo', 'वापस करो', 'واپس کرو']) assert.equal(isUndoCommand(t), true, t);
+  assert.equal(isUndoCommand('wapas Chrome kholo'), false);
+  assert.equal(saveRoutine({}, 'x', ['undo karo']).ok, false);
+});
+test('undo: scroll/type/tab reverse honestly, clicks refused', () => {
+  assert.deepEqual(inverseStep({ action: 'scroll', direction: 'down', amount: 600 }),
+    { action: 'scroll', direction: 'up', amount: 600, local: true });
+  assert.deepEqual(inverseStep({ action: 'type', typedChars: 5 }),
+    { action: 'key', key: 'backspace', repeat: 5, local: true });
+  assert.equal(inverseStep({ action: 'click', target: 'Send' }), null);
+  const journal = [
+    { status: 'done', dryRun: false, instruction: 'neeche scroll', steps: [{ action: 'scroll', direction: 'down', amount: 600 }] },
+    { status: 'done', dryRun: true, instruction: 'dry', steps: [{ action: 'scroll', direction: 'down' }] },
+  ];
+  assert.equal(planUndo(journal).ok, true); // dry-run entry skipped
+  journal.push({ status: 'done', dryRun: false, instruction: 'Play dabao', steps: [{ action: 'click', target: 'Play' }] });
+  const refused = planUndo(journal);
+  assert.equal(refused.ok, false); assert.equal(refused.reason, 'not_reversible'); // never reaches back past a click
+  assert.equal(planUndo([]).reason, 'nothing');
+});

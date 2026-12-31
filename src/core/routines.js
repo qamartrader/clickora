@@ -4,6 +4,7 @@
 // run time, so a routine can never smuggle a send/delete/pay past approval.
 const { isRiskyText } = require('./safety');
 const { isStopCommand } = require('./parser');
+const { isUndoCommand } = require('./undo');
 const MAX_STEPS = 8;
 function parseRoutineCommand(text) {
   const t = String(text || '').trim();
@@ -20,6 +21,7 @@ function validateRoutine(steps) {
   for (const step of steps) {
     if (parseRoutineCommand(step)) return 'Routine ke andar routine nahi chal sakti.';
     if (isStopCommand(step)) return 'Stop wala step routine mein nahi.';
+    if (isUndoCommand(step)) return 'Undo wala step routine mein nahi.';
     if (isRiskyText(step)) return `Risky step routine mein save nahi hota: ${step}`;
   }
   return null;

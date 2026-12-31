@@ -9,7 +9,8 @@ const { execFile } = require('node:child_process');
 const { runInstruction } = require('../core/agent');
 const { askVision } = require('../core/providers');
 const { downscaleSize } = require('../core/coords');
-const { appendEntry } = require('../core/journal');
+const { appendEntry, makeEntry } = require('../core/journal');
+const { isUndoCommand, planUndo } = require('../core/undo');
 const { parseRoutineCommand, saveRoutine, listRoutines, runRoutine } = require('../core/routines');
 const { parseScheduleCommand, setSchedule, removeSchedule, listSchedules, dueSchedules, markRun, pad } = require('../core/schedule');
 
@@ -69,9 +70,9 @@ async function execute(step) {
     const safe = String(step.text).replace(/'/g, "''").replace(/([+^%~(){}[\]])/g, '{$1}');
     await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${safe}')`);
   } else if (step.action === 'key') {
-    const map = { enter: '{ENTER}', escape: '{ESC}', tab: '{TAB}', backspace: '{BS}' };
+    const map = { enter: '{ENTER}', escape: '{ESC}', tab: '{TAB}', shift_tab: '+{TAB}', backspace: '{BS}' };
     const k = map[String(step.key).toLowerCase()];
-    if (k) await ps(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${k}')`);
+    if (k) { const n = Math.max(1, Math.min(2000, Number(step.repeat) || 1)); await ps(`Add-Type -AssemblyName System.Windows.Forms;for($i=0;$i -lt ${n};$i++){[System.Windows.Forms.SendKeys]::SendWait('${k}')}`); }
   }
 }
 const journalPath = () => path.join(app.getPath('userData'), 'journal.json');
@@ -143,6 +144,20 @@ ipcMain.handle('run', async (event, instruction) => {
   currentSignal = signal;
   const runOne = buildRunOne(send, signal, false);
   try {
+    if (isUndoCommand(instruction)) {
+      const plan = planUndo(loadJournal());
+      if (!plan.ok) {
+        const text = plan.reason === 'not_reversible'
+          ? 'Aakhri kaam wapas nahi ho sakta (click ka asar maloom nahi) — andaza nahi lagaya.'
+          : 'Wapas karne ke liye koi mukammal kaam nahi mila.';
+        send({ type: 'routine', text });
+        return { status: 'refused', error: text };
+      }
+      if (s.dryRun !== true) { for (const step of plan.steps) await execute(step); }
+      saveJournalEntry(makeEntry({ instruction, status: 'undone', history: plan.steps, dryRun: s.dryRun === true }));
+      send({ type: 'routine', text: `Wapas kar diya: ${plan.instruction}` });
+      return { status: 'done', undone: plan.instruction };
+    }
     const sc = parseScheduleCommand(instruction);
     if (sc && sc.type === 'invalid') return { status: 'refused', error: 'Waqt ghalat hai. Misal: routine subah roz 9 baje chalao' };
     if (sc && sc.type === 'list') { send({ type: 'routine', text: listSchedules(loadSchedules()) }); return { status: 'done', schedule: 'list' }; }

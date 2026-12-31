@@ -1,4 +1,7 @@
 # Changelog
+## v0.7.0 — 2026-12-31
+- Undo Last: say "wapas karo" / "undo karo" (Hindi, Roman Urdu, Urdu, English) and the most recent finished run is reversed when honestly reversible — scroll flips direction, typed text is removed by character count (the journal never stored the text), Tab goes Shift+Tab. Clicks and Enter are refused plainly rather than guessed, dry-run entries are skipped, an undo step inside a routine is refused, and the undo itself is journaled as `undone`.
+- Tests 20 → 22.
 ## v0.6.0 — 2026-12-30
 - Loop Guard: the agent stops before a third identical click or an A-B-A-B ping-pong between two spots, journaling the run as `loop_stopped` instead of burning steps/API calls to max steps. Signatures use a coarse coordinate bucket and never include typed text; one honest retry is still allowed.
 - Tests 18 → 20.

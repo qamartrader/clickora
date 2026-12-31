@@ -38,6 +38,10 @@ Risky actions (send, delete, pay, install, shutdown) always ask first.
 - **Loop Guard.** If the model tries the same click a third time, or
   ping-pongs A-B-A-B between two spots, Clickora stops before the stuck
   click and journals it as `loop_stopped` — no wasted steps or API calls.
+- **Undo last.** Say *"wapas karo"* / *"undo karo"* — the last finished run
+  is reversed when that is honestly possible (scroll flips, typed text is
+  removed by count, Tab goes back). Clicks are refused plainly instead of
+  guessed, because Clickora cannot know what a click changed.
 - **Spoken replies.** Optional PC-voice answer when a task finishes or an
   approval is denied — no key, no network.
 
@@ -65,7 +69,7 @@ Settings, then talk or type. Windows installer: `npm run pack:win`.
 ## Development
 
 ```powershell
-npm test   # 20 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines, schedule, loop guard (mocked)
+npm test   # 22 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines, schedule, loop guard, undo (mocked)
 ```
 
 Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.
