@@ -13,6 +13,7 @@ const { appendEntry, makeEntry } = require('../core/journal');
 const { isUndoCommand, planUndo } = require('../core/undo');
 const { parseRoutineCommand, saveRoutine, listRoutines, runRoutine } = require('../core/routines');
 const { parseScheduleCommand, setSchedule, removeSchedule, listSchedules, dueSchedules, markRun, pad } = require('../core/schedule');
+const { parseQueueCommand, enqueue, listQueue, runQueue } = require('../core/queue');
 
 let win = null;
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
@@ -87,6 +88,9 @@ function persistRoutines(store) { fs.mkdirSync(path.dirname(routinesPath()), { r
 const schedulesPath = () => path.join(app.getPath('userData'), 'schedules.json');
 function loadSchedules() { try { const r = JSON.parse(fs.readFileSync(schedulesPath(), 'utf8')); return Array.isArray(r) ? r : []; } catch { return []; } }
 function persistSchedules(store) { fs.mkdirSync(path.dirname(schedulesPath()), { recursive: true }); fs.writeFileSync(schedulesPath(), JSON.stringify(store, null, 2)); }
+const queuePath = () => path.join(app.getPath('userData'), 'queue.json');
+function loadQueue() { try { const q = JSON.parse(fs.readFileSync(queuePath(), 'utf8')); return Array.isArray(q) ? q : []; } catch { return []; } }
+function persistQueue(queue) { fs.mkdirSync(path.dirname(queuePath()), { recursive: true }); fs.writeFileSync(queuePath(), JSON.stringify(queue, null, 2)); }
 let scheduledSignal = null;
 async function checkSchedules() {
   if (scheduledSignal || currentSignal) return; // never overlap a live task
@@ -157,6 +161,27 @@ ipcMain.handle('run', async (event, instruction) => {
       saveJournalEntry(makeEntry({ instruction, status: 'undone', history: plan.steps, dryRun: s.dryRun === true }));
       send({ type: 'routine', text: `Wapas kar diya: ${plan.instruction}` });
       return { status: 'done', undone: plan.instruction };
+    }
+    const qc = parseQueueCommand(instruction);
+    if (qc && qc.type === 'list') { send({ type: 'routine', text: listQueue(loadQueue()) }); return { status: 'done', queue: 'list' }; }
+    if (qc && qc.type === 'clear') { persistQueue([]); send({ type: 'routine', text: 'Queue saaf ho gayi.' }); return { status: 'done', queue: 'clear' }; }
+    if (qc && qc.type === 'add') {
+      const added = enqueue(loadQueue(), qc.items);
+      if (!added.ok) return { status: 'refused', error: added.error };
+      persistQueue(added.queue);
+      send({ type: 'routine', text: `Queue mein ${added.queue.length} kaam hain. Bolo: queue chalao` });
+      return { status: 'done', queue: added.queue.length };
+    }
+    if (qc && (qc.type === 'run' || qc.type === 'run_now')) {
+      const jobs = qc.type === 'run' ? loadQueue() : qc.items;
+      if (!jobs.length) return { status: 'error', error: 'Queue khaali hai. Pehle bolo: queue mein dalo Chrome kholo' };
+      const checked = enqueue([], jobs); // run_now jobs get the same refusal rules
+      if (!checked.ok) return { status: 'refused', error: checked.error };
+      const r = await runQueue(jobs, runOne, signal,
+        ({ index, total, job }) => send({ type: 'routine', text: `Queue kaam ${index + 1}/${total}: ${job}` }));
+      if (qc.type === 'run') persistQueue(r.remaining); // unfinished jobs stay queued
+      if (r.status === 'done') send({ type: 'routine', text: `Queue mukammal: ${jobs.length} kaam ho gaye.` });
+      return r;
     }
     const sc = parseScheduleCommand(instruction);
     if (sc && sc.type === 'invalid') return { status: 'refused', error: 'Waqt ghalat hai. Misal: routine subah roz 9 baje chalao' };

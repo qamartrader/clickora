@@ -42,6 +42,11 @@ Risky actions (send, delete, pay, install, shutdown) always ask first.
   is reversed when that is honestly possible (scroll flips, typed text is
   removed by count, Tab goes back). Clicks are refused plainly instead of
   guessed, because Clickora cannot know what a click changed.
+- **Task queue.** Line up jobs in one breath: *"queue mein dalo Chrome kholo;
+  neeche scroll"*, then *"queue chalao"* runs them one by one with visible
+  progress (Kaam 2/3). *"queue dikhao"* lists pending jobs, *"queue saaf
+  karo"* clears them. If one job does not finish, the rest stay queued
+  instead of running blind; risky or nested steps are refused.
 - **Spoken replies.** Optional PC-voice answer when a task finishes or an
   approval is denied — no key, no network.
 
@@ -69,7 +74,7 @@ Settings, then talk or type. Windows installer: `npm run pack:win`.
 ## Development
 
 ```powershell
-npm test   # 22 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines, schedule, loop guard, undo (mocked)
+npm test   # 24 unit tests: parser, safety, coordinates, providers, agent loop, journal, cancel, routines, schedule, loop guard, undo, queue (mocked)
 ```
 
 Core logic in `src/core/` is dependency-free and fully unit-tested with mocks.

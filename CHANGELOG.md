@@ -1,4 +1,7 @@
 # Changelog
+## v0.8.0 — 2027-01-02
+- Task Queue: say "queue mein dalo Chrome kholo; neeche scroll" to line up jobs (max 10, stored locally in queue.json), "queue chalao" runs them one by one with visible progress (Kaam 2/3), "queue dikhao" lists pending jobs and "queue saaf karo" clears them. "queue chalao: Chrome kholo; upar scroll" runs a one-off chain immediately. If a job is denied, cancelled or fails, the remaining jobs stay queued instead of running blind on a changed screen; risky, stop, undo, routine and nested queue steps are refused at add and run time, and a queue step inside a routine is refused too.
+- Tests 22 → 24.
 ## v0.7.0 — 2026-12-31
 - Undo Last: say "wapas karo" / "undo karo" (Hindi, Roman Urdu, Urdu, English) and the most recent finished run is reversed when honestly reversible — scroll flips direction, typed text is removed by character count (the journal never stored the text), Tab goes Shift+Tab. Clicks and Enter are refused plainly rather than guessed, dry-run entries are skipped, an undo step inside a routine is refused, and the undo itself is journaled as `undone`.
 - Tests 20 → 22.

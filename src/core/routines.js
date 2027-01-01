@@ -20,6 +20,7 @@ function validateRoutine(steps) {
   if (steps.length > MAX_STEPS) return `Routine mein zyada se zyada ${MAX_STEPS} steps.`;
   for (const step of steps) {
     if (parseRoutineCommand(step)) return 'Routine ke andar routine nahi chal sakti.';
+    if (/^(?:queue|قطار|कतार)\b/iu.test(step)) return 'Queue wala step routine mein nahi.';
     if (isStopCommand(step)) return 'Stop wala step routine mein nahi.';
     if (isUndoCommand(step)) return 'Undo wala step routine mein nahi.';
     if (isRiskyText(step)) return `Risky step routine mein save nahi hota: ${step}`;

@@ -234,3 +234,34 @@ test('undo: scroll/type/tab reverse honestly, clicks refused', () => {
   assert.equal(refused.ok, false); assert.equal(refused.reason, 'not_reversible'); // never reaches back past a click
   assert.equal(planUndo([]).reason, 'nothing');
 });
+
+const { parseQueueCommand, enqueue, listQueue, runQueue } = require('../src/core/queue');
+test('queue: parse add/run/list/clear in Roman Urdu, refuse smuggled steps', () => {
+  assert.deepEqual(parseQueueCommand('queue mein dalo Chrome kholo; neeche scroll'),
+    { type: 'add', items: ['Chrome kholo', 'neeche scroll'] });
+  assert.deepEqual(parseQueueCommand('queue chalao: Chrome kholo; upar scroll'),
+    { type: 'run_now', items: ['Chrome kholo', 'upar scroll'] });
+  assert.equal(parseQueueCommand('queue chalao').type, 'run');
+  assert.equal(parseQueueCommand('queue dikhao').type, 'list');
+  assert.equal(parseQueueCommand('queue saaf karo').type, 'clear');
+  assert.equal(enqueue([], ['ye message bhejo']).ok, false); // risky refused
+  assert.equal(enqueue([], ['routine subah chalao']).ok, false);
+  assert.equal(enqueue([], ['queue chalao']).ok, false); // nested refused
+  assert.equal(enqueue([], Array(11).fill('neeche scroll')).ok, false);
+  assert.equal(saveRoutine({}, 'x', ['queue chalao']).ok, false);
+  assert.match(listQueue(['Chrome kholo']), /1\. Chrome kholo/);
+});
+test('queue: runs in order with progress, failure keeps the rest queued', async () => {
+  const seen = []; const progress = [];
+  const ok = await runQueue(['a kaam', 'b kaam'], async (job) => { seen.push(job); return { status: 'done' }; },
+    null, ({ index, total }) => progress.push(`${index + 1}/${total}`));
+  assert.equal(ok.status, 'done'); assert.deepEqual(seen, ['a kaam', 'b kaam']);
+  assert.deepEqual(progress, ['1/2', '2/2']); assert.deepEqual(ok.remaining, []);
+  const fail = await runQueue(['a kaam', 'b kaam', 'c kaam'],
+    async (job) => ({ status: job === 'b kaam' ? 'denied' : 'done' }));
+  assert.equal(fail.status, 'denied'); assert.deepEqual(fail.remaining, ['c kaam']);
+  const signal = { cancelled: false };
+  const cut = await runQueue(['a kaam', 'b kaam'],
+    async () => { signal.cancelled = true; return { status: 'done' }; }, signal);
+  assert.equal(cut.status, 'cancelled'); assert.deepEqual(cut.remaining, ['b kaam']);
+});

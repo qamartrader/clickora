@@ -6,6 +6,7 @@
 - `src/core/coords.js` — grid-to-pixel conversion, screenshot downscaling.
 - `src/core/undo.js` — honest inverse of the last finished run; clicks refused.
 - `src/core/loopguard.js` — repeat/ping-pong detection before a stuck click.
+- `src/core/queue.js` — task queue with progress; unfinished jobs stay queued.
 - `src/core/agent.js` — injected-dependency loop, mock-tested, dry-run support.
 - `src/main/` — Electron shell: hotkey, overlay, desktopCapturer, PowerShell user32 mouse/keyboard (Windows).
 - `src/renderer/` — overlay UI, settings, optional Web Speech voice input.
